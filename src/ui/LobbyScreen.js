@@ -191,6 +191,7 @@ export class LobbyScreen {
     this.root.classList.toggle('in-room', !!r);
 
     if (!r) {
+      this.roomKey = null;
       this.crumbTitle.textContent = MODE_TITLE[mode];
       this.entryTitle.textContent = MODE_TITLE[mode];
       this.entrySub.textContent = mode === 'public' ? '자동 매칭으로 최대 4명이 함께 플레이해요' : '방을 만들어 친구를 초대하거나, 받은 방 코드로 입장하세요';
@@ -212,6 +213,12 @@ export class LobbyScreen {
     this.roomTitle.innerHTML = '';
     this.roomTitle.append(el('span', { text: `${MODE_TITLE[r.mode]} ` }), el('span', { class: 'accent', text: '대기방' }));
     this.roomSub.textContent = s.isHost ? '모두 준비 완료되면 게임을 시작할 수 있습니다.' : '준비 완료를 누르고 방장이 시작하기를 기다려 주세요.';
+
+    // 방 내용이 그대로면 카드·맵·버튼을 다시 만들지 않음
+    // (응답속도(ms) 갱신마다 다시 그리면 카드 등장 애니메이션이 반복되어 깜빡임)
+    const key = `${JSON.stringify(r)}|${s.net.id}|${this.canShare()}|${Object.keys(Figures.urls).length}`;
+    if (key === this.roomKey) return;
+    this.roomKey = key;
 
     // 플레이어 카드 (4칸)
     this.playersBox.innerHTML = '';
@@ -282,8 +289,11 @@ export class LobbyScreen {
     this.inviteBox.innerHTML = '';
     if (r.mode === 'friend') {
       this.inviteBox.append(
-        el('button', { class: 'btn btn-ghost invite-btn', onclick: () => this.copy(s.inviteLink(), '초대 링크를 복사했습니다. 친구에게 보내 주세요!') }, [icon('userPlus'), el('span', { text: '친구 초대' })]),
+        el('button', { class: 'btn btn-ghost invite-btn', onclick: () => this.shareInvite(s.inviteLink(), r.code) }, [icon(this.canShare() ? 'share' : 'userPlus'), el('span', { text: '친구 초대' })]),
         el('div', { class: 'invite-row' }, [
+          ...(this.canShare()
+            ? [el('button', { class: 'mini-link', onclick: () => this.copy(s.inviteLink(), '초대 링크를 복사했습니다') }, [icon('copy'), el('span', { text: '링크 복사' })]), el('i', { class: 'sep' })]
+            : []),
           el('button', { class: 'mini-link', onclick: () => this.copy(r.code, '방 코드를 복사했습니다') }, [icon('copy'), el('span', { text: '코드 복사' })]),
           el('i', { class: 'sep' }),
           el('span', { text: `${r.players.length} / ${NET.MAX_PLAYERS}명` }),
@@ -318,6 +328,27 @@ export class LobbyScreen {
       this.readyNote.append(el('span', { class: me?.ready ? 'ok' : 'wait', text: me?.ready ? '방장이 시작하기를 기다리는 중…' : '준비 완료를 눌러 주세요' }));
     }
     this.readyBtn.classList.toggle('pulse', !this.readyBtn.disabled);
+  }
+
+  /** 휴대폰 공유창(카톡·문자 등) 사용 가능 여부 */
+  canShare() {
+    return typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  }
+
+  /** 친구 초대: 공유창이 있으면 카톡·문자 등으로 바로 보내고, 없으면 링크 복사 */
+  async shareInvite(link, code) {
+    if (!this.canShare()) return this.copy(link, '초대 링크를 복사했습니다. 친구에게 보내 주세요!');
+    this.click();
+    try {
+      await navigator.share({
+        title: 'Bubble Arena 3D',
+        text: `🎈 Bubble Arena 같이 하자! 방 코드: ${code}`,
+        url: link,
+      });
+    } catch (e) {
+      if (e?.name === 'AbortError') return; // 사용자가 공유창을 닫음
+      this.copy(link, '초대 링크를 복사했습니다. 친구에게 보내 주세요!');
+    }
   }
 
   async copy(text, msg) {

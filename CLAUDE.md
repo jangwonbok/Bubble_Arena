@@ -44,6 +44,12 @@
 - 이후 배포: 휴대폰 가로 기준을 높이 ≤600px 로 확대 + 터치 가로 HUD 한 줄(참가자 이름표 카드 → 얼굴+점수 배지),
   세로 확대 8칸 + 위아래 데드존 추적(`vBand`, 화면 20~70%), 캔버스 크기를 #game-root(100dvh) 기준 + visualViewport 변화 대응
 
+- 2026-12-01: 게임 서버를 Render 무료 Web Service 로 배포 → `https://bubble-arena-8ypj.onrender.com` (wss `/ws`, 헬스체크 `/health`,
+  Build `npm install && npm run build`, Start `npm run server`, main Push 시 자동 재배포, 15분 미사용 시 잠듦).
+  Pages 연결은 저장소 변수 `GAME_SERVER_URL=wss://bubble-arena-8ypj.onrender.com/ws` 등록 후 재배포 필요.
+  친구 초대 버튼 → 휴대폰 공유창(`navigator.share`, 카톡·문자), 미지원 시 링크 복사.
+  대기방 카드 깜빡임 수정: 방 내용이 같으면 다시 그리지 않음(`LobbyScreen.roomKey`, rtt 갱신마다 재생성되던 문제)
+
 ## 구조 요약
 - 공용 로직(서버와 공유, Three.js 없음): `src/core/MatchSimulation.js`, `src/systems/*`, `src/map/MapGrid.js`, `src/maps/*`, `src/characters/Character.js`, `src/net/protocol.js`
 - 렌더링: `src/map/MapView.js`, `src/map/ThemeKit.js`, `src/characters/CharacterModel.js`, `src/characters/ModelLibrary.js`, `src/systems/views/*`

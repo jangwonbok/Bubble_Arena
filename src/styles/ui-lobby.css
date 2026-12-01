@@ -237,3 +237,27 @@
   .room-bottom { grid-template-columns: 1fr; }
   .player-stage { gap: 10px; }
 }
+
+/* 친구 초대 방법 선택 창 (대기방 카드·버튼 위에 표시) */
+.lobby-screen > .modal { z-index: 60; }
+.invite-modal { width: min(460px, 92vw); min-width: 0; gap: 12px; padding: 22px 22px 18px; }
+.invite-modal-body { display: flex; flex-direction: column; gap: 12px; width: 100%; }
+.invite-code { display: flex; align-items: baseline; justify-content: center; gap: 10px; color: #5b6a8c; }
+.invite-code b { font-size: 30px; letter-spacing: 0.12em; color: #2f6ee8; }
+.invite-opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.invite-opt {
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 14px 8px 12px; border-radius: 18px; border: 2px solid #dbe6f7;
+  background: #fff; color: #2c4a8c; cursor: pointer; font: inherit;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.invite-opt:hover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(30, 80, 160, 0.15); }
+.invite-opt:active { transform: scale(0.97); }
+.invite-opt .ico { font-size: 28px; }
+.invite-opt b { font-size: 16px; }
+.invite-opt small { font-size: 11.5px; color: #7d8bab; }
+.invite-opt.share { background: #fee500; border-color: #f2d800; color: #3a1d1d; }
+.invite-opt.share small { color: #6b5a2a; }
+.invite-opt.sms { background: #e9f8ee; border-color: #bfe8cc; color: #1f7a43; }
+.invite-link { width: 100%; padding: 9px 12px; border-radius: 12px; border: 1px solid #d5dff0; background: #f5f8fd; color: #5b6a8c; font-size: 12px; text-overflow: ellipsis; }
+.invite-close { width: 100%; }

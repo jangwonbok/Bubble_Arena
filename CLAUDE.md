@@ -47,7 +47,7 @@
 - 2026-12-01: 게임 서버를 Render 무료 Web Service 로 배포 → `https://bubble-arena-8ypj.onrender.com` (wss `/ws`, 헬스체크 `/health`,
   Build `npm install && npm run build`, Start `npm run server`, main Push 시 자동 재배포, 15분 미사용 시 잠듦).
   Pages 연결은 저장소 변수 `GAME_SERVER_URL=wss://bubble-arena-8ypj.onrender.com/ws` 등록 후 재배포 필요.
-  친구 초대 버튼 → 휴대폰 공유창(`navigator.share`, 카톡·문자), 미지원 시 링크 복사.
+  친구 초대 버튼 → 초대 방법 선택 창(공유하기 `navigator.share` · 문자 `sms:` · 링크/코드 복사, `LobbyScreen.openInvite`).
   대기방 카드 깜빡임 수정: 방 내용이 같으면 다시 그리지 않음(`LobbyScreen.roomKey`, rtt 갱신마다 재생성되던 문제)
 
 ## 구조 요약

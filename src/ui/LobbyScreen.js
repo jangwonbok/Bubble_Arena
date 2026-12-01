@@ -5,6 +5,8 @@ import { renderMapCards, renderCharPicker, MAP_ICON } from './components.js';
 import { CHARACTER_DEFS } from '../characters/characterDefs.js';
 import { getMap } from '../maps/index.js';
 import { NET } from '../core/Config.js';
+import { Device } from '../core/Device.js';
+import { Fullscreen } from '../core/Fullscreen.js';
 
 const MODE_TITLE = { public: '온라인 일반전', friend: '친구 초대전' };
 
@@ -107,6 +109,20 @@ export class LobbyScreen {
       this.status,
     ]);
 
+    // 초대 방법 선택 창
+    this.inviteBody = el('div', { class: 'invite-modal-body' });
+    this.inviteModal = el('div', { class: 'modal hidden' }, [
+      el('div', { class: 'panel modal-panel invite-modal' }, [
+        el('div', { class: 'modal-head' }, [icon('userPlus'), el('h2', { text: '친구 초대' })]),
+        this.inviteBody,
+        el('button', { class: 'btn btn-ghost invite-close', text: '닫기', onclick: () => { this.click(); this.closeInvite(); } }),
+      ]),
+    ]);
+    this.inviteModal.addEventListener('pointerdown', (e) => {
+      if (e.target === this.inviteModal) this.closeInvite();
+    });
+    this.root.append(this.inviteModal);
+
     this.s.onChange(() => this.render());
   }
 
@@ -192,6 +208,7 @@ export class LobbyScreen {
 
     if (!r) {
       this.roomKey = null;
+      this.closeInvite();
       this.crumbTitle.textContent = MODE_TITLE[mode];
       this.entryTitle.textContent = MODE_TITLE[mode];
       this.entrySub.textContent = mode === 'public' ? '자동 매칭으로 최대 4명이 함께 플레이해요' : '방을 만들어 친구를 초대하거나, 받은 방 코드로 입장하세요';
@@ -289,11 +306,8 @@ export class LobbyScreen {
     this.inviteBox.innerHTML = '';
     if (r.mode === 'friend') {
       this.inviteBox.append(
-        el('button', { class: 'btn btn-ghost invite-btn', onclick: () => this.shareInvite(s.inviteLink(), r.code) }, [icon(this.canShare() ? 'share' : 'userPlus'), el('span', { text: '친구 초대' })]),
+        el('button', { class: 'btn btn-ghost invite-btn', onclick: () => this.openInvite(s.inviteLink(), r.code) }, [icon('userPlus'), el('span', { text: '친구 초대' })]),
         el('div', { class: 'invite-row' }, [
-          ...(this.canShare()
-            ? [el('button', { class: 'mini-link', onclick: () => this.copy(s.inviteLink(), '초대 링크를 복사했습니다') }, [icon('copy'), el('span', { text: '링크 복사' })]), el('i', { class: 'sep' })]
-            : []),
           el('button', { class: 'mini-link', onclick: () => this.copy(r.code, '방 코드를 복사했습니다') }, [icon('copy'), el('span', { text: '코드 복사' })]),
           el('i', { class: 'sep' }),
           el('span', { text: `${r.players.length} / ${NET.MAX_PLAYERS}명` }),
@@ -335,19 +349,55 @@ export class LobbyScreen {
     return typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   }
 
-  /** 친구 초대: 공유창이 있으면 카톡·문자 등으로 바로 보내고, 없으면 링크 복사 */
-  async shareInvite(link, code) {
-    if (!this.canShare()) return this.copy(link, '초대 링크를 복사했습니다. 친구에게 보내 주세요!');
+  /** 친구 초대 창: 공유하기(카톡 등) / 문자 / 링크 복사 / 코드 복사 중에서 고르기 */
+  openInvite(link, code) {
     this.click();
+    const msg = `🎈 Bubble Arena 같이 하자! 방 코드: ${code}`;
+    const opt = (cls, ico, title, sub, onclick) =>
+      el('button', { class: `invite-opt ${cls}`, onclick }, [icon(ico), el('b', { text: title }), el('small', { text: sub })]);
+    const opts = [];
+    if (this.canShare()) opts.push(opt('share', 'share', '공유하기', '카카오톡 · 메신저 등', () => this.shareInvite(link, msg)));
+    if (Device.touch) {
+      const sms = `sms:${Fullscreen.isIOS ? '&' : '?'}body=${encodeURIComponent(`${msg}\n${link}`)}`;
+      opts.push(opt('sms', 'mail', '문자로 보내기', '휴대폰 문자 메시지', () => { this.click(); location.href = sms; }));
+    }
+    opts.push(opt('link', 'link', '링크 복사', '붙여 넣어서 보내기', () => this.copy(link, '초대 링크를 복사했습니다. 친구에게 보내 주세요!')));
+    opts.push(opt('code', 'copy', '코드 복사', '친구가 코드로 입장', () => this.copy(code, '방 코드를 복사했습니다')));
+
+    this.inviteBody.innerHTML = '';
+    this.inviteBody.append(
+      el('div', { class: 'invite-code' }, [el('small', { text: '방 코드' }), el('b', { text: code })]),
+      el('div', { class: 'invite-opts' }, opts),
+      el('input', { class: 'invite-link', type: 'text', value: link, readonly: true, onfocus: (e) => e.target.select() }),
+    );
+    this.inviteModal.classList.remove('hidden');
+  }
+
+  closeInvite() {
+    this.inviteModal?.classList.add('hidden');
+  }
+
+  /** 휴대폰 공유창. 이전 공유창이 아직 안 끝났으면 다시 열 수 없으므로 안내 */
+  async shareInvite(link, text) {
+    this.click();
+    if (this.sharing) {
+      this.game.ui.toast('공유창이 이미 열려 있어요. 안 보이면 링크 복사를 이용해 주세요');
+      return;
+    }
+    this.sharing = true;
+    // 일부 기기에서 공유창을 닫아도 응답이 늦게 오는 경우 대비: 화면으로 돌아오면 해제
+    const release = () => {
+      if (document.visibilityState === 'visible') this.sharing = false;
+    };
+    document.addEventListener('visibilitychange', release);
     try {
-      await navigator.share({
-        title: 'Bubble Arena 3D',
-        text: `🎈 Bubble Arena 같이 하자! 방 코드: ${code}`,
-        url: link,
-      });
+      await navigator.share({ title: 'Bubble Arena 3D', text, url: link });
+      this.closeInvite();
     } catch (e) {
-      if (e?.name === 'AbortError') return; // 사용자가 공유창을 닫음
-      this.copy(link, '초대 링크를 복사했습니다. 친구에게 보내 주세요!');
+      if (e?.name !== 'AbortError') this.copy(link, '공유창을 열 수 없어 초대 링크를 복사했습니다');
+    } finally {
+      document.removeEventListener('visibilitychange', release);
+      this.sharing = false;
     }
   }
 

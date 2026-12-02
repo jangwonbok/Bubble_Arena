@@ -62,6 +62,8 @@ export class OnlineMatch {
     this.cur = { x: this.pred.x, z: this.pred.z };
     this.corr = { x: 0, z: 0 };
     this.lastTickAt = performance.now();
+    this.predBombs = []; // 서버 확인 전에 내 화면에 먼저 놓아 둔 물풍선
+    this.predId = 0;
   }
 
   /** 재접속 시: 진행 중이던 물풍선/아이템/위험 지역을 뷰에 다시 그림 */
@@ -94,8 +96,14 @@ export class OnlineMatch {
     const bus = this.bus;
     switch (e.k) {
       case 'bp': {
+        const pb = e.o === this.me.id ? this.takePrediction(e.x, e.z) : null;
         const bomb = { id: e.id, x: e.x, z: e.z, idx: this.idxOf(e.x, e.z), owner: ch(e.o), range: e.r, timer: e.t, fuse: e.rm ? e.t : CONFIG.BOMB_FUSE, passers: new Set(e.p), remote: !!e.rm };
         this.world.bombs.set(bomb.idx, bomb);
+        if (pb) {
+          // 미리 보여 준 물풍선을 서버 물풍선으로 교체 (연출/효과음 다시 재생 안 함)
+          bus.emit('bombAdopted', { from: pb, bomb });
+          break;
+        }
         bomb.owner.placeAnim = 0.25;
         bus.emit('bombPlaced', { bomb });
         break;
@@ -205,6 +213,8 @@ export class OnlineMatch {
     if (this.countdown > 0) this.countdown = 0;
 
     for (const e of m.ev) this.applyEvent(e);
+    // 서버가 이미 처리한 입력인데 물풍선이 안 생겼으면 (칸이 막혔거나 개수 초과) 미리 보여 준 것 취소
+    for (const pb of [...this.predBombs]) if (pb.seq <= m.ack) this.cancelPrediction(pb);
 
     this.snaps.push({ t: m.t, c: m.c });
     while (this.snaps.length > 30) this.snaps.shift();
@@ -297,6 +307,7 @@ export class OnlineMatch {
       const d = encodeDir(dir);
       const s = ++this.seq;
       game.session.net.send({ type: 'input', s, d, b: bomb ? 1 : 0, x: det ? 1 : 0 });
+      if (bomb) this.predictBomb(s); // 서버와 같은 순서: 물풍선 설치 → 이동
       this.pending.push({ s, d });
       if (this.pending.length > 90) this.pending.shift();
       this.pred.intentDir = dir;
@@ -305,6 +316,10 @@ export class OnlineMatch {
       this.cur = { x: this.pred.x, z: this.pred.z };
     }
     if (this.acc > STEP) this.acc = STEP;
+
+    // 서버 응답이 오래 없으면 (연결 지연 등) 미리 보여 준 물풍선 정리
+    const now = performance.now();
+    for (const pb of [...this.predBombs]) if (now - pb.at > 1500) this.cancelPrediction(pb);
 
     // 2) 내 캐릭터 렌더 위치 (스텝 사이 보간 + 오차 보정 감쇠)
     const me = this.me;
@@ -358,6 +373,54 @@ export class OnlineMatch {
       if (c.hitAnim > 0) c.hitAnim = Math.max(0, c.hitAnim - dt);
       if (c.state === STATE.TRAPPED) c.trapTimer = Math.max(0, c.trapTimer - dt);
     }
+  }
+
+  // ---------------- 물풍선 예측 ----------------
+  // 온라인에서 물풍선은 서버가 판정하므로 원래는 왕복 지연(약 0.1~0.2초) 뒤에 보였다.
+  // 누르는 즉시 내 화면에 먼저 놓아 보여 주고, 서버 설치 이벤트가 오면 그 물풍선으로 바꿔 끼운다.
+  predictBomb(seq) {
+    const c = this.pred;
+    if (!c.canAct || c.bombsLeft - this.predBombs.length <= 0) return;
+    const x = c.tx;
+    const z = c.tz;
+    const idx = this.idxOf(x, z);
+    if (this.world.bombs.has(idx) || this.grid.isSolid(x, z)) return;
+    const bomb = {
+      id: `p${++this.predId}`,
+      x,
+      z,
+      idx,
+      owner: this.me,
+      range: c.range,
+      timer: CONFIG.BOMB_FUSE,
+      fuse: CONFIG.BOMB_FUSE,
+      passers: new Set([this.me.id]),
+      remote: c.remoteCharges > 0,
+      predicted: true,
+      seq,
+      at: performance.now(),
+    };
+    this.world.bombs.set(idx, bomb);
+    this.predBombs.push(bomb);
+    this.me.placeAnim = 0.25;
+    this.bus.emit('bombPlaced', { bomb });
+  }
+
+  /** 서버가 설치한 내 물풍선에 해당하는 예측 물풍선을 꺼냄 (같은 칸 우선, 없으면 가장 오래된 것) */
+  takePrediction(x, z) {
+    if (!this.predBombs.length) return null;
+    let i = this.predBombs.findIndex((b) => b.x === x && b.z === z);
+    if (i < 0) i = 0;
+    const [pb] = this.predBombs.splice(i, 1);
+    if (this.world.bombs.get(pb.idx) === pb) this.world.bombs.delete(pb.idx);
+    return pb;
+  }
+
+  cancelPrediction(pb) {
+    const i = this.predBombs.indexOf(pb);
+    if (i >= 0) this.predBombs.splice(i, 1);
+    if (this.world.bombs.get(pb.idx) === pb) this.world.bombs.delete(pb.idx);
+    this.bus.emit('bombCancelled', { bomb: pb });
   }
 
   /** 경기 종료 메시지 반영 */

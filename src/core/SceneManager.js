@@ -34,6 +34,7 @@ export class SceneManager {
     this.camera.lookAt(this.camTarget);
 
     this.setupLights();
+    this.initQuality();
     this.onResize = this.onResize.bind(this);
     window.addEventListener('resize', this.onResize);
     // 화면 회전: 일부 모바일 브라우저는 회전 직후 크기를 늦게 알려 줌 → 한 번 더 맞춤
@@ -248,6 +249,7 @@ export class SceneManager {
   }
 
   update(dt, time) {
+    this.measurePerf(dt);
     if (this.cameraMode === 'menu') {
       this.menuAngle += dt * 0.12;
       const r = 19.6 * (this.menuScale || 1);
@@ -296,5 +298,55 @@ export class SceneManager {
 
   render() {
     this.renderer.render(this.scene, this.camera);
+  }
+
+  // ---------------- 자동 그래픽 품질 ----------------
+  // 화면을 그리는 속도(FPS)가 계속 낮으면 해상도·그림자 품질을 한 단계씩 낮춘다 (다시 올리지는 않음 → 깜빡임 방지).
+  // 0: 기본  1: 그림자 1024 · 해상도 1.25배  2: 해상도 1배  3: 그림자 512 · 해상도 0.75배
+  // 주소 뒤 ?quality=0~3 을 붙이면 그 단계로 고정 (자동 조절 끔)
+  initQuality() {
+    this.basePixelRatio = this.maxPixelRatio;
+    this.baseShadowRes = this.sun.shadow.mapSize.x;
+    this.quality = 0;
+    this.perf = { frames: 0, time: 0, warmup: 3 };
+    const forced = new URLSearchParams(location.search).get('quality');
+    this.qualityLocked = forced !== null && /^[0-3]$/.test(forced);
+    if (this.qualityLocked) this.setQuality(Number(forced));
+  }
+
+  setQuality(level) {
+    this.quality = level;
+    const prCap = [this.basePixelRatio, Math.min(this.basePixelRatio, 1.25), 1, 0.75][level];
+    const shadowRes = [this.baseShadowRes, 1024, 1024, 512][level];
+    this.maxPixelRatio = prCap;
+    const sh = this.sun.shadow;
+    if (sh.mapSize.x !== shadowRes) {
+      sh.mapSize.set(shadowRes, shadowRes);
+      sh.map?.dispose();
+      sh.map = null;
+    }
+    this.onResize?.();
+  }
+
+  /** 매 프레임 실제 간격(dt)으로 FPS 를 재고, 2초 평균이 28 미만이면 (절전 모드의 30FPS 제한은 그대로 둠) 품질 한 단계 낮춤 */
+  measurePerf(dt) {
+    if (this.qualityLocked || this.quality >= 3) return;
+    if (document.hidden || dt >= 0.25) return; // 탭 전환 직후 같은 긴 공백은 제외
+    const p = this.perf;
+    if (p.warmup > 0) {
+      p.warmup -= dt; // 시작 직후(셰이더 준비 등) 끊김은 제외
+      return;
+    }
+    p.frames++;
+    p.time += dt;
+    if (p.time < 2) return;
+    const fps = p.frames / p.time;
+    p.frames = 0;
+    p.time = 0;
+    if (fps < 28) {
+      this.setQuality(this.quality + 1);
+      p.warmup = 1.5; // 바뀐 설정이 자리 잡을 때까지 잠깐 쉬었다가 다시 측정
+      if (import.meta.env?.DEV) console.info(`[quality] FPS ${fps.toFixed(1)} → 품질 단계 ${this.quality}`);
+    }
   }
 }

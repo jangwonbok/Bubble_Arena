@@ -393,15 +393,21 @@ export class Game {
 
   frame(now) {
     requestAnimationFrame(this.frame);
-    const dt = Math.min(0.05, (now - this.last) / 1000);
+    // 화면을 느리게 그리는(초당 20프레임 미만) 컴퓨터에서도 게임 시간은 실제 시간대로 흐르도록,
+    // 긴 프레임 간격은 0.05초 이하 조각으로 나눠 여러 번 진행한다. (탭 복귀 등 아주 긴 공백은 0.25초까지만)
+    const frameDt = Math.min(0.25, Math.max(0, (now - this.last) / 1000));
     this.last = now;
-    this.time += dt;
+    const slices = Math.max(1, Math.ceil(frameDt / 0.05 - 1e-9));
+    const dt = frameDt / slices;
+    for (let i = 0; i < slices; i++) {
+      this.time += dt;
+      if (this.state === 'countdown') this.updateCountdown(dt);
+      else if (this.state === 'playing') this.updatePlaying(dt);
+      else if (this.state === 'ended') this.updateEnded(dt);
+    }
 
-    if (this.state === 'countdown') this.updateCountdown(dt);
-    else if (this.state === 'playing') this.updatePlaying(dt);
-    else if (this.state === 'ended') this.updateEnded(dt);
-
-    const animDt = this.state === 'paused' ? 0 : dt;
+    // 연출은 프레임 간격 그대로 (너무 긴 간격은 0.1초로 제한해 스프링/파티클 폭주 방지)
+    const animDt = this.state === 'paused' ? 0 : Math.min(0.1, frameDt);
     const t = this.time;
     for (const c of this.characters) this.modelFor(c).update(animDt, c, t);
     this.mapView.update(animDt, t, this.world?.platforms);
@@ -413,9 +419,9 @@ export class Game {
     const me = this.player;
     if (this.state !== 'menu' && me && me.state !== STATE.DEAD) this.sm.setFollow(toWorld(me.x), toWorld(me.z));
     else this.sm.setFollow(null);
-    this.sm.update(dt, t);
+    this.sm.update(frameDt, t);
     this.sm.render();
-    this.ui.update(dt);
+    this.ui.update(frameDt);
   }
 
   updateCountdown(dt) {

@@ -49,6 +49,9 @@
   Pages 연결은 저장소 변수 `GAME_SERVER_URL=wss://bubble-arena-8ypj.onrender.com/ws` 등록 후 재배포 필요.
   친구 초대 버튼 → 초대 방법 선택 창(공유하기 `navigator.share` · 문자 `sms:` · 링크/코드 복사, `LobbyScreen.openInvite`).
   대기방 카드 깜빡임 수정: 방 내용이 같으면 다시 그리지 않음(`LobbyScreen.roomKey`, rtt 갱신마다 재생성되던 문제)
+- 2026-12-02 배포: 저사양 PC 대응: 프레임이 느려도 게임 시간은 실제 시간대로 (`Game.frame` 이 0.05초 조각으로 나눠 진행 — 예전엔 20FPS 미만이면 게임이 느려지고 온라인 이동도 느려졌음),
+  자동 그래픽 품질 (`SceneManager.measurePerf/setQuality`, 2초 평균 28FPS 미만이면 해상도·그림자 단계적 하향, `?quality=0~3` 고정),
+  온라인 물풍선 즉시 표시 (`OnlineMatch.predictBomb` → 서버 `bp` 오면 `bombAdopted` 로 교체, ack 지나도 없으면 `bombCancelled`)
 
 ## 구조 요약
 - 공용 로직(서버와 공유, Three.js 없음): `src/core/MatchSimulation.js`, `src/systems/*`, `src/map/MapGrid.js`, `src/maps/*`, `src/characters/Character.js`, `src/net/protocol.js`

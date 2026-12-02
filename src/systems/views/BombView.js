@@ -33,6 +33,9 @@ export class BombView {
     this.knotGeo = new THREE.ConeGeometry(0.07, 0.12, 10);
 
     bus.on('bombPlaced', ({ bomb }) => this.add(bomb));
+    // 온라인: 미리 보여 준 물풍선 → 서버 물풍선으로 교체 / 서버가 거절하면 조용히 치움
+    bus.on('bombAdopted', ({ from, bomb }) => this.adopt(from, bomb));
+    bus.on('bombCancelled', ({ bomb }) => this.discard(bomb));
     bus.on('bombExploded', ({ bomb, tiles }) => {
       this.remove(bomb);
       this.shockwave(bomb, tiles);
@@ -118,6 +121,26 @@ export class BombView {
     u.antenna.visible = !!bomb.remote;
     this.scene.add(g);
     this.active.set(bomb.id, { group: g, bomb });
+  }
+
+  /** 예측 물풍선을 서버 물풍선으로 이어받음 (모션은 그대로 이어서, 위치가 다르면 서버 칸으로) */
+  adopt(from, bomb) {
+    const e = this.active.get(from.id);
+    if (!e) return this.add(bomb);
+    this.active.delete(from.id);
+    e.bomb = bomb;
+    e.group.position.set(toWorld(bomb.x), 0, toWorld(bomb.z));
+    e.group.userData.antenna.visible = !!bomb.remote;
+    this.active.set(bomb.id, e);
+  }
+
+  /** 서버가 설치하지 않은 예측 물풍선: 터지는 연출 없이 바로 회수 */
+  discard(bomb) {
+    const e = this.active.get(bomb.id);
+    if (!e) return;
+    this.active.delete(bomb.id);
+    this.scene.remove(e.group);
+    this.pool.push(e.group);
   }
 
   /** 폭발: 바로 지우지 않고 짧게 부풀었다 터지는 연출 후 회수 */
